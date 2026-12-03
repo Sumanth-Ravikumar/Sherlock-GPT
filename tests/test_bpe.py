@@ -1,7 +1,9 @@
 import pytest
 
-
-from tokenizer.bpe import get_pair_counts, merge, train, build_vocab, decode, encode, get_special_id
+from tokenizer.bpe import (
+    build_vocab, count_pairs, decode, encode, get_pair_counts,
+    get_special_id, merge, train,
+)
 
 
 def test_get_pair_counts():
@@ -63,8 +65,8 @@ def test_encode_decode_roundtrip():
 
     for text in ["aaabdaaabac", "hello world", "", "héllo न 😀"]:
         assert decode(encode(text, merges), vocab) == text
-        
-        
+
+
 def test_train_ignores_special_token():
     # the marker repeated 5 times, plus one real pair 'ab'
     text = "<|endoftext|>" * 5 + "ab"
@@ -72,15 +74,16 @@ def test_train_ignores_special_token():
 
     # the only merge should be 'ab', not some piece of the marker like '<|'
     assert merges == {(97, 98): 256}
-    
-    
+
+
 def test_special_token_in_vocab():
     merges = train("aaabdaaabac", vocab_size=259)    # 3 merges: ids 256-258
     vocab = build_vocab(merges)
 
-    assert get_special_id(merges) == 259          # the id right after the last merge
+    assert get_special_id(merges) == 259              # the id right after the last merge
     assert vocab[get_special_id(merges)] == b"<|endoftext|>"
-    
+
+
 def test_encode_special_token():
     merges = train("aaabdaaabac", vocab_size=259)
     vocab = build_vocab(merges)
@@ -88,10 +91,10 @@ def test_encode_special_token():
 
     ids = encode("aaab<|endoftext|>aaab", merges)
 
-    assert ids == [258, sid, 258]                       # marker is ONE id
-    assert decode(ids, vocab) == "aaab<|endoftext|>aaab"  # and decodes back
-    
-    
+    assert ids == [258, sid, 258]                           # marker is ONE id
+    assert decode(ids, vocab) == "aaab<|endoftext|>aaab"    # and decodes back
+
+
 def test_train_rejects_small_vocab():
     with pytest.raises(ValueError):
         train("hello", vocab_size=100)       # less than 256 bytes: impossible
@@ -99,4 +102,21 @@ def test_train_rejects_small_vocab():
 
 def test_train_stops_when_no_pairs_left():
     merges = train("ab", vocab_size=300)     # asks for 44 merges, only 1 possible
-    assert merges == {(97, 98): 256}              # hint: the only pair in "ab"
+    assert merges == {(97, 98): 256}         # the only pair in "ab"
+
+
+def test_count_pairs():
+    words = [([1, 2, 3], 2), ([1, 2], 5)]   # [1,2,3] appears 2x, [1,2] appears 5x
+    assert count_pairs(words) == {(1, 2): 7, (2, 3): 2}
+
+    # a pair that appears twice inside one word
+    words = [([1, 2, 1, 2], 3)]
+    assert count_pairs(words) == {(1, 2): 6, (2, 1): 3}
+
+
+def test_train_merges_stay_inside_words():
+    # pieces: 'a', ' b', ' a', ' b', ' a', ' b'
+    merges = train("a b a b a b", vocab_size=257)    # learn 1 merge
+
+    # ' b' (32, 98) appears 3x inside pieces; 'a ' (97, 32) crosses a word boundary
+    assert merges == {(32, 98): 256}

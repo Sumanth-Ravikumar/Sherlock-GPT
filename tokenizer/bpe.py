@@ -1,3 +1,8 @@
+from collections import Counter
+
+import regex as re
+
+GPT2_PATTERN = r"""'(?:[sdmt]|ll|ve|re)| ?\p{L}+| ?\p{N}+| ?[^\s\p{L}\p{N}]+|\s+(?!\S)|\s+"""
 SPECIAL_TOKEN = "<|endoftext|>"
 
 
@@ -8,6 +13,18 @@ def get_pair_counts(ids):
     counts = {}
     for pair in zip(ids, ids[1:]):
         counts[pair] = counts.get(pair, 0) + 1
+    return counts
+
+
+def count_pairs(words):
+    """Count adjacent pairs across many words, weighted by word frequency.
+    words: list of (ids, freq).
+    Example: [([1, 2, 3], 2), ([1, 2], 5)] -> {(1, 2): 7, (2, 3): 2}
+    """
+    counts = {}
+    for ids, freq in words:
+        for pair, n in get_pair_counts(ids).items():
+            counts[pair] = counts.get(pair, 0) + freq * n
     return counts
 
 
@@ -30,23 +47,26 @@ def merge(ids, pair, new_id):
 
 def train(text, vocab_size, verbose=False):
     """Learn BPE merges from text until the vocabulary reaches vocab_size.
+    Text is split into words first; merges never cross word boundaries.
     Returns merges: {(a, b): new_id}, in the order they were learned.
     """
     if vocab_size < 256:
         raise ValueError(f"vocab_size must be at least 256, got {vocab_size}")
-    
+
     text = text.replace(SPECIAL_TOKEN, "")
-    ids = list(text.encode("utf-8"))    # text -> byte values 0-255
+    word_counts = Counter(re.findall(GPT2_PATTERN, text))      # {' the': 8593, ...}
+    words = [(list(word.encode("utf-8")), freq)                  # [(ids, freq), ...]
+             for word, freq in word_counts.items()]
     num_merges = vocab_size - 256       # 256 base bytes + learned merges
     merges = {}
 
     for k in range(num_merges):
-        counts = get_pair_counts(ids)
-        if not counts:                  # only 0 or 1 tokens left: nothing to merge
+        counts = count_pairs(words)
+        if not counts:                  # every word is a single token: nothing to merge
             break
         pair = max(counts, key=counts.get)      # most frequent pair
         new_id = 256 + k
-        ids = merge(ids, pair, new_id)          # next round counts the merged ids
+        words = [(merge(ids, pair, new_id), freq) for ids, freq in words]   # merge inside every word
         merges[pair] = new_id
         if verbose:
             print(f"merge {k + 1}: {pair} -> {new_id} ({counts[pair]} times)")
@@ -56,7 +76,7 @@ def train(text, vocab_size, verbose=False):
 
 def get_special_id(merges):
     """The id for SPECIAL_TOKEN: right after the last learned merge."""
-    return 256 + len(merges)  
+    return 256 + len(merges)
 
 
 def build_vocab(merges):
@@ -68,7 +88,7 @@ def build_vocab(merges):
     # merges is in training order, so both children always exist already
     for (a, b), new_id in merges.items():
         vocab[new_id] = vocab[a] + vocab[b]
-        
+
     vocab[get_special_id(merges)] = SPECIAL_TOKEN.encode("utf-8")
     return vocab
 
@@ -85,7 +105,6 @@ def decode(ids, vocab):
 
 def _encode_chunk(text, merges):
     """Encode plain text (no special tokens) into ids using learned merges."""
-    
     ids = list(text.encode("utf-8"))
 
     while len(ids) >= 2:
@@ -101,16 +120,15 @@ def _encode_chunk(text, merges):
 
 def encode(text, merges):
     """Turn a string into token ids; SPECIAL_TOKEN becomes a single id.
-    Example: encode(" the ", merges) -> [271]
+    Example: encode("hi<|endoftext|>", merges) -> [104, 105, special_id]
     """
     parts = text.split(SPECIAL_TOKEN)
     ids = []
     for i, part in enumerate(parts):
-        if i > 0:                                  # a marker came before this part
-            ids.append(get_special_id(merges))                        
-        ids.extend(_encode_chunk(part, merges))                            
+        if i > 0:                                   # a marker came before this part
+            ids.append(get_special_id(merges))      # the marker's single id
+        ids.extend(_encode_chunk(part, merges))     # ordinary text
     return ids
-               
 
 
 if __name__ == "__main__":
@@ -127,7 +145,7 @@ if __name__ == "__main__":
     print(encode("the", merges))
     text_check = "Once upon a time, there was a little girl."
     print(decode(encode(text_check, merges), vocab) == text_check)
-    
+
     story = "Once upon a time.<|endoftext|>The end."
     ids = encode(story, merges)
     print(ids)
