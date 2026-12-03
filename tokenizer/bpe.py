@@ -1,5 +1,6 @@
 SPECIAL_TOKEN = "<|endoftext|>"
 
+
 def get_pair_counts(ids):
     """Count how often each adjacent pair appears.
     Example: [1, 2, 3, 1, 2] -> {(1, 2): 2, (2, 3): 1, (3, 1): 1}
@@ -31,7 +32,7 @@ def train(text, vocab_size, verbose=False):
     """Learn BPE merges from text until the vocabulary reaches vocab_size.
     Returns merges: {(a, b): new_id}, in the order they were learned.
     """
-    text = text.replace(SPECIAL_TOKEN, "") 
+    text = text.replace(SPECIAL_TOKEN, "")
     ids = list(text.encode("utf-8"))    # text -> byte values 0-255
     num_merges = vocab_size - 256       # 256 base bytes + learned merges
     merges = {}
@@ -46,6 +47,11 @@ def train(text, vocab_size, verbose=False):
             print(f"merge {k + 1}: {pair} -> {new_id} ({counts[pair]} times)")
 
     return merges
+
+
+def get_special_id(merges):
+    """The id for SPECIAL_TOKEN: right after the last learned merge."""
+    return 256 + len(merges)  
 
 
 def build_vocab(merges):
@@ -72,10 +78,9 @@ def decode(ids, vocab):
     return text_bytes.decode("utf-8", errors="replace")
 
 
-def encode(text, merges):
-    """Turn a string into a list of token ids using learned merges.
-    Example: encode(" the ", merges) -> [271]
-    """
+def _encode_chunk(text, merges):
+    """Encode plain text (no special tokens) into ids using learned merges."""
+    
     ids = list(text.encode("utf-8"))
 
     while len(ids) >= 2:
@@ -89,9 +94,18 @@ def encode(text, merges):
     return ids
 
 
-def get_special_id(merges):
-    """The id for SPECIAL_TOKEN: right after the last learned merge."""
-    return 256 + len(merges)                 # hint: 256 + ...
+def encode(text, merges):
+    """Turn a string into token ids; SPECIAL_TOKEN becomes a single id.
+    Example: encode(" the ", merges) -> [271]
+    """
+    parts = text.split(SPECIAL_TOKEN)
+    ids = []
+    for i, part in enumerate(parts):
+        if i > 0:                                  # a marker came before this part
+            ids.append(get_special_id(merges))                        
+        ids.extend(_encode_chunk(part, merges))                            
+    return ids
+               
 
 
 if __name__ == "__main__":
@@ -108,3 +122,8 @@ if __name__ == "__main__":
     print(encode("the", merges))
     text_check = "Once upon a time, there was a little girl."
     print(decode(encode(text_check, merges), vocab) == text_check)
+    
+    story = "Once upon a time.<|endoftext|>The end."
+    ids = encode(story, merges)
+    print(ids)
+    print(decode(ids, vocab) == story)

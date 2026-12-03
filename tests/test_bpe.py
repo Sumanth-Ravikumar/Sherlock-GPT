@@ -26,7 +26,7 @@ def test_build_vocab():
     merges = train("aaabdaaabac", vocab_size=259)
     vocab = build_vocab(merges)
 
-    assert len(vocab) == 260            # 256 bytes + 3 merges
+    assert len(vocab) == 260            # 256 bytes + 3 merges + 1 special
     assert vocab[97] == b'a'            # base byte maps to itself
     assert vocab[256] == b'aa'          # 97 + 97
     assert vocab[257] == b'aaa'         # 256 + 97
@@ -76,4 +76,14 @@ def test_special_token_in_vocab():
     vocab = build_vocab(merges)
 
     assert get_special_id(merges) == 259          # the id right after the last merge
-    assert vocab[get_special_id(merges)] == b"<|endoftext|>"      # hint: the marker's bytes, b'...'
+    assert vocab[get_special_id(merges)] == b"<|endoftext|>"
+    
+def test_encode_special_token():
+    merges = train("aaabdaaabac", vocab_size=259)
+    vocab = build_vocab(merges)
+    sid = get_special_id(merges)    # 259
+
+    ids = encode("aaab<|endoftext|>aaab", merges)
+
+    assert ids == [258, sid, 258]                       # marker is ONE id
+    assert decode(ids, vocab) == "aaab<|endoftext|>aaab"  # and decodes back
