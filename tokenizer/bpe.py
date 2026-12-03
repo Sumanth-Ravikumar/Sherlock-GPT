@@ -103,9 +103,9 @@ def decode(ids, vocab):
     return text_bytes.decode("utf-8", errors="replace")
 
 
-def _encode_chunk(text, merges):
+def _encode_word(word, merges):
     """Encode plain text (no special tokens) into ids using learned merges."""
-    ids = list(text.encode("utf-8"))
+    ids = list(word.encode("utf-8"))
 
     while len(ids) >= 2:
         counts = get_pair_counts(ids)
@@ -115,6 +115,17 @@ def _encode_chunk(text, merges):
             break       # no rule applies to any pair: done
         ids = merge(ids, pair, merges[pair])
 
+    return ids
+
+
+def _encode_chunk(text, merges):
+    """Encode plain text (no special tokens): split into words, encode each word."""
+    ids = []
+    cache = {}                                  # word -> ids, so repeated words are encoded once
+    for word in re.findall(GPT2_PATTERN, text):         # hint: same split as train
+        if word not in cache:
+            cache[word] = _encode_word(word, merges)
+        ids.extend(cache[word])
     return ids
 
 
