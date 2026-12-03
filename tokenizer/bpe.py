@@ -1,3 +1,5 @@
+SPECIAL_TOKEN = "<|endoftext|>"
+
 def get_pair_counts(ids):
     """Count how often each adjacent pair appears.
     Example: [1, 2, 3, 1, 2] -> {(1, 2): 2, (2, 3): 1, (3, 1): 1}
@@ -29,6 +31,7 @@ def train(text, vocab_size, verbose=False):
     """Learn BPE merges from text until the vocabulary reaches vocab_size.
     Returns merges: {(a, b): new_id}, in the order they were learned.
     """
+    text = text.replace(SPECIAL_TOKEN, "") 
     ids = list(text.encode("utf-8"))    # text -> byte values 0-255
     num_merges = vocab_size - 256       # 256 base bytes + learned merges
     merges = {}

@@ -60,3 +60,12 @@ def test_encode_decode_roundtrip():
 
     for text in ["aaabdaaabac", "hello world", "", "héllo न 😀"]:
         assert decode(encode(text, merges), vocab) == text
+        
+        
+def test_train_ignores_special_token():
+    # the marker repeated 5 times, plus one real pair 'ab'
+    text = "<|endoftext|>" * 5 + "ab"
+    merges = train(text, vocab_size=257)    # learn just 1 merge
+
+    # the only merge should be 'ab', not some piece of the marker like '<|'
+    assert merges == {(97, 98): 256}
