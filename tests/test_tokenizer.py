@@ -11,3 +11,16 @@ def test_tokenizer_train_encode_decode():
 
     text = "hi<|endoftext|>aaab"
     assert tok.decode(tok.encode(text)) == text
+    
+    
+def test_save_load_roundtrip(tmp_path):
+    tok = Tokenizer()
+    tok.train("aaabdaaabac", vocab_size=259)
+
+    path = tmp_path / "tokenizer.json"
+    tok.save(path)
+    loaded = Tokenizer.load(path)
+
+    assert loaded.merges == tok.merges                 # same rules, same ids, same order
+    text = "aaab<|endoftext|>hi"
+    assert loaded.encode(text) == tok.encode(text)     # behaves identically
