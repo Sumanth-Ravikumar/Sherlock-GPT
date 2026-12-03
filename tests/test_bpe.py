@@ -1,3 +1,6 @@
+import pytest
+
+
 from tokenizer.bpe import get_pair_counts, merge, train, build_vocab, decode, encode, get_special_id
 
 
@@ -87,3 +90,13 @@ def test_encode_special_token():
 
     assert ids == [258, sid, 258]                       # marker is ONE id
     assert decode(ids, vocab) == "aaab<|endoftext|>aaab"  # and decodes back
+    
+    
+def test_train_rejects_small_vocab():
+    with pytest.raises(ValueError):
+        train("hello", vocab_size=100)       # less than 256 bytes: impossible
+
+
+def test_train_stops_when_no_pairs_left():
+    merges = train("ab", vocab_size=300)     # asks for 44 merges, only 1 possible
+    assert merges == {(97, 98): 256}              # hint: the only pair in "ab"

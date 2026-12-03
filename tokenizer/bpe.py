@@ -32,6 +32,9 @@ def train(text, vocab_size, verbose=False):
     """Learn BPE merges from text until the vocabulary reaches vocab_size.
     Returns merges: {(a, b): new_id}, in the order they were learned.
     """
+    if vocab_size < 256:
+        raise ValueError(f"vocab_size must be at least 256, got {vocab_size}")
+    
     text = text.replace(SPECIAL_TOKEN, "")
     ids = list(text.encode("utf-8"))    # text -> byte values 0-255
     num_merges = vocab_size - 256       # 256 base bytes + learned merges
@@ -39,6 +42,8 @@ def train(text, vocab_size, verbose=False):
 
     for k in range(num_merges):
         counts = get_pair_counts(ids)
+        if not counts:                  # only 0 or 1 tokens left: nothing to merge
+            break
         pair = max(counts, key=counts.get)      # most frequent pair
         new_id = 256 + k
         ids = merge(ids, pair, new_id)          # next round counts the merged ids
