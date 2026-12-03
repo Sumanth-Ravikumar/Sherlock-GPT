@@ -1,4 +1,4 @@
-from tokenizer.bpe import get_pair_counts, merge, train, build_vocab, decode
+from tokenizer.bpe import get_pair_counts, merge, train, build_vocab, decode, encode
 
 
 def test_get_pair_counts():
@@ -11,48 +11,52 @@ def test_merge():
 
 def test_merge_pair_at_end():
     assert merge([5, 1, 2], (1, 2), 99) == [5, 99]
-    
-    
+
+
 def test_train():
-    text = "aaabdaaabac"
-    merges = train(text, vocab_size=259)   # 256 + 3 merges
+    merges = train("aaabdaaabac", vocab_size=259)   # 256 + 3 merges
 
-    # 1. Exactly the number of merges we asked for
     assert len(merges) == 3
-
-    # 2. New IDs start at 256 and go up by 1
     assert sorted(merges.values()) == [256, 257, 258]
-
-    # 3. First merge = most frequent pair. 'a' = 97, 'b' = 98
+    # 'aa' appears 4 times, the most frequent pair, so it is merged first
     assert merges[(97, 97)] == 256
-    
+
 
 def test_build_vocab():
     merges = train("aaabdaaabac", vocab_size=259)
     vocab = build_vocab(merges)
 
-    # 1. 256 single bytes + the merged tokens
-    assert len(vocab) == 259
+    assert len(vocab) == 259            # 256 bytes + 3 merges
+    assert vocab[97] == b'a'            # base byte maps to itself
+    assert vocab[256] == b'aa'          # 97 + 97
+    assert vocab[257] == b'aaa'         # 256 + 97
+    assert vocab[258] == b'aaab'        # 257 + 98
 
-    # 2. a base byte maps to itself
-    assert vocab[97] == b'a'            # hint: bytes literal for 'a'
 
-    # 3. each merged token is its children joined
-    assert vocab[256] == b'aa'
-    assert vocab[257] == b'aaa'
-    assert vocab[258] == b'aaab'
-    
-    
 def test_decode():
     merges = train("aaabdaaabac", vocab_size=259)
     vocab = build_vocab(merges)
 
-    # 1. plain bytes decode to themselves
-    assert decode([104, 105], vocab) == 'hi'
+    assert decode([104, 105], vocab) == "hi"        # plain bytes
+    assert decode([258, 100], vocab) == "aaabd"     # merged token expands
+    assert decode([195], vocab) == "\ufffd"         # half a character -> �
 
-    # 2. merged tokens expand to their full text
-    #    258 = 'aaab', 100 = 'd'
-    assert decode([258, 100], vocab) == 'aaabd'
 
-    # 3. a lone half-character becomes the replacement character
-    assert decode([195], vocab) == "\ufffd"
+def test_encode():
+    merges = train("aaabdaaabac", vocab_size=259)
+
+    # rules apply in order: aa -> 256, 256+a -> 257, 257+b -> 258
+    assert encode("aaab", merges) == [258]
+    # no matching rules: stays as raw bytes
+    assert encode("hi", merges) == [104, 105]
+    # edge cases: no pairs to merge
+    assert encode("", merges) == []
+    assert encode("a", merges) == [97]
+
+
+def test_encode_decode_roundtrip():
+    merges = train("aaabdaaabac", vocab_size=259)
+    vocab = build_vocab(merges)
+
+    for text in ["aaabdaaabac", "hello world", "", "héllo न 😀"]:
+        assert decode(encode(text, merges), vocab) == text

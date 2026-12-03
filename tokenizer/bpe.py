@@ -2,11 +2,9 @@ def get_pair_counts(ids):
     """Count how often each adjacent pair appears.
     Example: [1, 2, 3, 1, 2] -> {(1, 2): 2, (2, 3): 1, (3, 1): 1}
     """
-    
     counts = {}
     for pair in zip(ids, ids[1:]):
         counts[pair] = counts.get(pair, 0) + 1
-    
     return counts
 
 
@@ -15,32 +13,34 @@ def merge(ids, pair, new_id):
     Example: merge([1, 2, 3, 1, 2], (1, 2), 99) -> [99, 3, 99]
     """
     new_ids = []
-    
     i = 0
     while i < len(ids):
-        if i < len(ids) - 1 and ids[i] == pair[0] and ids[i+1] == pair[1]:          # check the three conditions here
-            new_ids.append(new_id)          # append new_id
-            i += 2
+        # a next element exists, and the two elements match the pair
+        if i < len(ids) - 1 and ids[i] == pair[0] and ids[i + 1] == pair[1]:
+            new_ids.append(new_id)
+            i += 2      # skip both elements of the pair
         else:
-            new_ids.append(ids[i])          # append ids[i]
+            new_ids.append(ids[i])
             i += 1
     return new_ids
 
 
-def train(text, vocab_size, verbose = False):
-    """Learn BPE merges from text until the vocabulary reaches vocab_size."""
-    ids = list(text.encode("utf-8"))  # 1. turn text into a list of byte values (0-255)
-    num_merges = vocab_size - 256
-    merges = {}                  # will store: (pair) -> new_id
+def train(text, vocab_size, verbose=False):
+    """Learn BPE merges from text until the vocabulary reaches vocab_size.
+    Returns merges: {(a, b): new_id}, in the order they were learned.
+    """
+    ids = list(text.encode("utf-8"))    # text -> byte values 0-255
+    num_merges = vocab_size - 256       # 256 base bytes + learned merges
+    merges = {}
 
     for k in range(num_merges):
         counts = get_pair_counts(ids)
-        pair = max(counts, key=counts.get)  # 2. the pair with the highest count
+        pair = max(counts, key=counts.get)      # most frequent pair
         new_id = 256 + k
-        ids = merge(ids, pair, new_id)             # 3. merge that pair everywhere in ids
+        ids = merge(ids, pair, new_id)          # next round counts the merged ids
         merges[pair] = new_id
         if verbose:
-            print(f"merge {k+1}: {pair} -> {new_id} ({counts[pair]} times)")
+            print(f"merge {k + 1}: {pair} -> {new_id} ({counts[pair]} times)")
 
     return merges
 
@@ -51,8 +51,9 @@ def build_vocab(merges):
     """
     vocab = {idx: bytes([idx]) for idx in range(256)}   # all 256 single bytes
 
+    # merges is in training order, so both children always exist already
     for (a, b), new_id in merges.items():
-        vocab[new_id] = vocab[a] + vocab[b]                       # children always exist: merges is in training order
+        vocab[new_id] = vocab[a] + vocab[b]
 
     return vocab
 
@@ -61,17 +62,40 @@ def decode(ids, vocab):
     """Turn a list of token ids back into a string.
     Example: decode([104, 105], vocab) -> 'hi'
     """
-    text_bytes = b"".join(vocab[idx] for idx in ids)       # hint: bytes for each id
-    return text_bytes.decode("utf-8", errors="replace")   # hint: what shows � instead of crashing?
+    # join bytes first: one character may be split across two tokens
+    text_bytes = b"".join(vocab[idx] for idx in ids)
+    # invalid UTF-8 (e.g. half a character) becomes � instead of crashing
+    return text_bytes.decode("utf-8", errors="replace")
 
+
+def encode(text, merges):
+    """Turn a string into a list of token ids using learned merges.
+    Example: encode(" the ", merges) -> [271]
+    """
+    ids = list(text.encode("utf-8"))
+
+    while len(ids) >= 2:
+        counts = get_pair_counts(ids)
+        # pair whose rule was learned earliest; pairs with no rule count as infinity
+        pair = min(counts, key=lambda p: merges.get(p, float("inf")))
+        if pair not in merges:
+            break       # no rule applies to any pair: done
+        ids = merge(ids, pair, merges[pair])
+
+    return ids
 
 
 if __name__ == "__main__":
     with open("data/tinystories_valid.txt", encoding="utf-8") as f:
-        text = f.read()[:100_000]        # first 100k characters only, for speed
+        text = f.read()[:100_000]       # first 100k characters only, for speed
 
-    merges = train(text, vocab_size=276, verbose=True)  # 20 merges, just to test
+    merges = train(text, vocab_size=276, verbose=True)     # 20 merges, just to test
 
     vocab = build_vocab(merges)
     for new_id in merges.values():
         print(new_id, vocab[new_id])
+
+    print(encode(" the ", merges))
+    print(encode("the", merges))
+    text_check = "Once upon a time, there was a little girl."
+    print(decode(encode(text_check, merges), vocab) == text_check)
