@@ -57,7 +57,8 @@ def build_vocab(merges):
     # merges is in training order, so both children always exist already
     for (a, b), new_id in merges.items():
         vocab[new_id] = vocab[a] + vocab[b]
-
+        
+    vocab[get_special_id(merges)] = SPECIAL_TOKEN.encode("utf-8")
     return vocab
 
 
@@ -86,6 +87,11 @@ def encode(text, merges):
         ids = merge(ids, pair, merges[pair])
 
     return ids
+
+
+def get_special_id(merges):
+    """The id for SPECIAL_TOKEN: right after the last learned merge."""
+    return 256 + len(merges)                 # hint: 256 + ...
 
 
 if __name__ == "__main__":

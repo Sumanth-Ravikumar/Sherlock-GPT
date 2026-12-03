@@ -1,4 +1,4 @@
-from tokenizer.bpe import get_pair_counts, merge, train, build_vocab, decode, encode
+from tokenizer.bpe import get_pair_counts, merge, train, build_vocab, decode, encode, get_special_id
 
 
 def test_get_pair_counts():
@@ -26,7 +26,7 @@ def test_build_vocab():
     merges = train("aaabdaaabac", vocab_size=259)
     vocab = build_vocab(merges)
 
-    assert len(vocab) == 259            # 256 bytes + 3 merges
+    assert len(vocab) == 260            # 256 bytes + 3 merges
     assert vocab[97] == b'a'            # base byte maps to itself
     assert vocab[256] == b'aa'          # 97 + 97
     assert vocab[257] == b'aaa'         # 256 + 97
@@ -69,3 +69,11 @@ def test_train_ignores_special_token():
 
     # the only merge should be 'ab', not some piece of the marker like '<|'
     assert merges == {(97, 98): 256}
+    
+    
+def test_special_token_in_vocab():
+    merges = train("aaabdaaabac", vocab_size=259)    # 3 merges: ids 256-258
+    vocab = build_vocab(merges)
+
+    assert get_special_id(merges) == 259          # the id right after the last merge
+    assert vocab[get_special_id(merges)] == b"<|endoftext|>"      # hint: the marker's bytes, b'...'
