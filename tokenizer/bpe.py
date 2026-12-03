@@ -45,9 +45,25 @@ def train(text, vocab_size, verbose = False):
     return merges
 
 
+def build_vocab(merges):
+    """Map every token id to the bytes it stands for.
+    Example: if merges has (104, 101) -> 256, then vocab[256] == b'he'
+    """
+    vocab = {idx: bytes([idx]) for idx in range(256)}   # all 256 single bytes
+
+    for (a, b), new_id in merges.items():
+        vocab[new_id] = vocab[a] + vocab[b]                       # children always exist: merges is in training order
+
+    return vocab
+
+
+
 if __name__ == "__main__":
     with open("data/tinystories_valid.txt", encoding="utf-8") as f:
         text = f.read()[:100_000]        # first 100k characters only, for speed
 
-    merges = train(text, vocab_size=276, verbose = True)  # 20 merges, just to test
-    
+    merges = train(text, vocab_size=276, verbose=True)  # 20 merges, just to test
+
+    vocab = build_vocab(merges)
+    for new_id in merges.values():
+        print(new_id, vocab[new_id])
