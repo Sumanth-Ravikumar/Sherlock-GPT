@@ -57,6 +57,14 @@ def build_vocab(merges):
     return vocab
 
 
+def decode(ids, vocab):
+    """Turn a list of token ids back into a string.
+    Example: decode([104, 105], vocab) -> 'hi'
+    """
+    text_bytes = b"".join(vocab[idx] for idx in ids)       # hint: bytes for each id
+    return text_bytes.decode("utf-8", errors="replace")   # hint: what shows � instead of crashing?
+
+
 
 if __name__ == "__main__":
     with open("data/tinystories_valid.txt", encoding="utf-8") as f:

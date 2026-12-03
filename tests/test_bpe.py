@@ -1,4 +1,4 @@
-from tokenizer.bpe import get_pair_counts, merge, train, build_vocab
+from tokenizer.bpe import get_pair_counts, merge, train, build_vocab, decode
 
 
 def test_get_pair_counts():
@@ -41,3 +41,18 @@ def test_build_vocab():
     assert vocab[256] == b'aa'
     assert vocab[257] == b'aaa'
     assert vocab[258] == b'aaab'
+    
+    
+def test_decode():
+    merges = train("aaabdaaabac", vocab_size=259)
+    vocab = build_vocab(merges)
+
+    # 1. plain bytes decode to themselves
+    assert decode([104, 105], vocab) == 'hi'
+
+    # 2. merged tokens expand to their full text
+    #    258 = 'aaab', 100 = 'd'
+    assert decode([258, 100], vocab) == 'aaabd'
+
+    # 3. a lone half-character becomes the replacement character
+    assert decode([195], vocab) == "\ufffd"
