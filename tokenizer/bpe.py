@@ -18,7 +18,7 @@ def merge(ids, pair, new_id):
     
     i = 0
     while i < len(ids):
-        if i != len(ids) and ids[i] == pair[0] and ids[i+1] == pair[1]:          # check the three conditions here
+        if i < len(ids) - 1 and ids[i] == pair[0] and ids[i+1] == pair[1]:          # check the three conditions here
             new_ids.append(new_id)          # append new_id
             i += 2
         else:
@@ -27,7 +27,26 @@ def merge(ids, pair, new_id):
     return new_ids
 
 
+def train(text, vocab_size):
+    """Learn BPE merges from text until the vocabulary reaches vocab_size."""
+    ids = list(text.encode("utf-8"))  # 1. turn text into a list of byte values (0-255)
+    num_merges = vocab_size - 256
+    merges = {}                  # will store: (pair) -> new_id
+
+    for k in range(num_merges):
+        counts = get_pair_counts(ids)
+        pair = max(counts, key=counts.get)  # 2. the pair with the highest count
+        new_id = 256 + k
+        ids = merge(ids, pair, new_id)             # 3. merge that pair everywhere in ids
+        merges[pair] = new_id
+        print(f"merge {k+1}: {pair} -> {new_id} ({counts[pair]} times)")
+
+    return merges
+
+
 if __name__ == "__main__":
-    print(get_pair_counts([1, 2, 3, 1, 2]))
-    print(merge([1, 2, 3, 1, 2], (1, 2), 99))
+    with open("data/tinystories_valid.txt", encoding="utf-8") as f:
+        text = f.read()[:100_000]        # first 100k characters only, for speed
+
+    merges = train(text, vocab_size=276)  # 20 merges, just to test
     
