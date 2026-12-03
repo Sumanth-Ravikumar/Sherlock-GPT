@@ -27,7 +27,7 @@ def merge(ids, pair, new_id):
     return new_ids
 
 
-def train(text, vocab_size):
+def train(text, vocab_size, verbose = False):
     """Learn BPE merges from text until the vocabulary reaches vocab_size."""
     ids = list(text.encode("utf-8"))  # 1. turn text into a list of byte values (0-255)
     num_merges = vocab_size - 256
@@ -39,7 +39,8 @@ def train(text, vocab_size):
         new_id = 256 + k
         ids = merge(ids, pair, new_id)             # 3. merge that pair everywhere in ids
         merges[pair] = new_id
-        print(f"merge {k+1}: {pair} -> {new_id} ({counts[pair]} times)")
+        if verbose:
+            print(f"merge {k+1}: {pair} -> {new_id} ({counts[pair]} times)")
 
     return merges
 
@@ -48,5 +49,5 @@ if __name__ == "__main__":
     with open("data/tinystories_valid.txt", encoding="utf-8") as f:
         text = f.read()[:100_000]        # first 100k characters only, for speed
 
-    merges = train(text, vocab_size=276)  # 20 merges, just to test
+    merges = train(text, vocab_size=276, verbose = True)  # 20 merges, just to test
     
